@@ -1,0 +1,13 @@
+\begin{tikzpicture}[x=.86cm,y=.041cm,every node/.style={font=\scriptsize}]
+\foreach \y in {0,25,50,75,100} {
+  \draw[rule] (1,\y) -- (8,\y);
+  \node[left,muted] at (1,\y) {\y};
+}
+\foreach \x in {1,...,8} {\node[below,muted] at (\x,0) {\x};}
+\node[above right,muted] at (1,102) {Trafność testowa (\%)};
+\node[below,muted] at (4.5,-9) {Epoka};
+\draw[very thick,muted,dashed,mark=square*,mark size=1.35pt] plot coordinates {(1,5.0000) (2,17.5000) (3,38.7500) (4,46.2500) (5,70.0000) (6,67.5000) (7,72.5000) (8,66.2500)};
+\draw[very thick,teal,mark=*,mark size=1.35pt] plot coordinates {(1,94.9300) (2,95.3700) (3,94.6200) (4,96.1400) (5,95.9400) (6,94.9300) (7,94.0700) (8,94.3800)};
+\node[below right,teal,font=\scriptsize\bfseries] at (1,96) {Pełny MNIST};
+\node[above,muted] at (4.9,40) {Mała próba};
+\end{tikzpicture}

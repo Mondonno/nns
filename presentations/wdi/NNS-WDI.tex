@@ -1,0 +1,226 @@
+% !TeX program = pdflatex
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[polish]{babel}
+\usepackage{lmodern,amsmath,tikz,listings,booktabs}
+\usetikzlibrary{arrows.meta,positioning}
+\definecolor{ink}{HTML}{251F21}
+\definecolor{muted}{HTML}{585254}
+\definecolor{teal}{HTML}{23675A}
+\definecolor{light}{HTML}{EFF5F2}
+\definecolor{rule}{HTML}{E0E4E2}
+\setbeamercolor{normal text}{fg=ink,bg=white}
+\setbeamercolor{structure}{fg=teal}
+\setbeamercolor{frametitle}{fg=ink,bg=white}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamercolor{block title}{bg=teal,fg=white}
+\setbeamercolor{block body}{bg=light,fg=ink}
+\setbeamersize{text margin left=9mm,text margin right=9mm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{frametitle}{\vspace{4mm}\insertframetitle\par\vspace{1mm}}
+\setbeamertemplate{footline}{\hspace{9mm}\color{muted}\scriptsize NNS / WDI\hfill\insertframenumber\hspace{9mm}\vspace{3mm}}
+\newcommand{\src}[1]{\par\smallskip{\scriptsize\color{muted}#1\par}}
+\newcommand{\tagline}[1]{{\small\bfseries\color{teal}#1}\par\medskip}
+\lstset{language=Python,basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,
+keywordstyle=\color{teal}\bfseries,commentstyle=\color{muted},stringstyle=\color{teal},
+showstringspaces=false,numbers=left,numberstyle=\tiny\color{muted},numbersep=6pt,
+backgroundcolor=\color{light},xleftmargin=6mm,frame=single,rulecolor=\color{rule},
+breaklines=true,breakatwhitespace=false,aboveskip=4pt,belowskip=3pt}
+\title{Sieci neuronowe od podstaw}
+\author{Mikołaj Mocek}
+\hypersetup{pdftitle={Sieci neuronowe od podstaw},pdfauthor={Mikołaj Mocek}}
+\begin{document}
+
+\begin{frame}
+\tagline{PROJEKT WDI \quad / \quad POLITECHNIKA ŚLĄSKA}
+{\fontsize{29}{34}\selectfont\bfseries Sieci neuronowe\\ od podstaw\par}
+\vspace{3mm}
+{\large Biblioteka NNS w Pythonie i studium MNIST\par}
+\vspace{6mm}
+{\bfseries Mikołaj Mocek}\par
+\src{Prezentacja na podstawie artykułu i kodu: \href{https://github.com/Mondonno/nns}{github.com/Mondonno/nns}.}
+\end{frame}
+
+\begin{frame}{Czy można nauczyć sieć bez frameworka?}
+\tagline{PYTANIE BADAWCZE}
+Czy implementacja oparta na listach Pythona potrafi przeprowadzić cały proces uczenia i klasyfikacji cyfr, bez NumPy i bez automatycznego różniczkowania w rdzeniu?
+\medskip
+\begin{block}{Jak to sprawdzamy}
+Odczyt danych MNIST w formacie IDX, trening modelu konwolucyjnego i pomiar odsetka poprawnych odpowiedzi na osobnym zbiorze testowym.
+\end{block}
+\medskip
+Celem jest zrozumienie obliczeń i sprawdzenie, czy program działa od wejścia do wyniku, a nie porównanie wydajności z PyTorchem.
+\end{frame}
+
+\begin{frame}{Neuron: suma ważona i aktywacja}
+\begin{columns}[onlytextwidth,T]
+\column{.50\textwidth}
+\[
+ z_k = \sum_{j=1}^{n} w_{kj}x_j+b_k,
+ \qquad a_k=f(z_k).
+\]
+Każdy z $m$ neuronów dostaje $n$ wejść. W zapisie $\mathbf z=W\mathbf x+\mathbf b$ macierz $W$ ma wymiar $m\times n$.
+
+W kodzie ostatnia kolumna przechowuje bias $b_k$.
+\column{.46\textwidth}
+\centering
+\begin{tikzpicture}[every node/.style={font=\small},>=Stealth,thick]
+\node (x) at (0,1) {$\mathbf x$};
+\node (b) at (1.55,-.4) {$b_k$};
+\node[draw=teal,fill=light,circle] (s) at (1.55,1) {$\Sigma$};
+\node[draw=teal,fill=light,circle] (f) at (3.25,1) {$f$};
+\node (a) at (4.65,1) {$a_k$};
+\draw[->] (x) -- node[above] {$\mathbf w_k$} (s);
+\draw[->] (b) -- (s);
+\draw[->] (s) -- node[above] {$z_k$} (f);
+\draw[->] (f) -- (a);
+\end{tikzpicture}
+\end{columns}
+\medskip
+\lstinputlisting[firstnumber=85,basicstyle=\ttfamily\footnotesize]{wycinki/dense.py}
+\src{NNS: \texttt{core/layers/dense.py}, koniec metody \texttt{weightedSum}.}
+\end{frame}
+
+\begin{frame}{Dwie aktywacje, dwa zadania}
+\begin{columns}[onlytextwidth,T]
+\column{.43\textwidth}
+\tagline{RELU / WARSTWY UKRYTE}
+Dla domyślnych parametrów:
+\[f(z)=\max(0,z).\]
+W punkcie $z=0$ kod umownie przyjmuje pochodną 0.
+\column{.52\textwidth}
+\tagline{SOFTMAX / KLASYFIKACJA}
+Softmax zamienia wyniki na rozkład prawdopodobieństwa po 10 cyfrach. Dla prawdziwej klasy $y$ entropia krzyżowa to $-\log(p_y)$.
+\end{columns}
+\medskip
+\lstinputlisting[firstnumber=12,basicstyle=\ttfamily\footnotesize]{wycinki/relu.py}
+\src{NNS: \texttt{core/functions/relu.py}; dla niestandardowego biasu rozgałęzienie nadal zależy od znaku wejścia.}
+\end{frame}
+
+\begin{frame}{Propagacja wsteczna to reguła łańcuchowa}
+Dla kosztu $C$ oznaczmy $\boldsymbol\delta^l=\partial C/\partial\mathbf z^l$. Warstwa otrzymuje gradient po aktywacjach $\mathbf a^l$ i zwraca gradient po wejściach:
+\[
+\boldsymbol\delta^l=J_f(\mathbf z^l)^\top \frac{\partial C}{\partial\mathbf a^l},\quad
+\frac{\partial C}{\partial w_{kj}^l}=\delta^l_k a_j^{l-1},\quad
+\frac{\partial C}{\partial \mathbf a^{l-1}}=(W^l)^\top\boldsymbol\delta^l.
+\]
+\begin{itemize}
+\item Dla ReLU macierz Jakobiego jest diagonalna poza punktem załamania. Dla softmaxa wyjścia zależą od siebie, więc NNS używa pełnej macierzy.
+\item Bias odpowiada dodatkowemu wejściu równemu 1, stąd $\partial C/\partial b_k^l=\delta_k^l$.
+\end{itemize}
+\src{NNS: \texttt{Dense.\_computeCurrentLayerDeltas} i \texttt{Dense.backwardPass}.}
+\end{frame}
+
+\begin{frame}{Od gradientu do aktualizacji wagi}
+\tagline{SEQUENTIAL: JEDNA PRÓBKA, JEDNA AKTUALIZACJA}
+\[
+ w \leftarrow w-\eta\,g
+\]
+Po przejściu w przód model liczy gradienty od końca sieci. Wagi zmienia po każdej próbce, nie po uśrednieniu gradientów w partii.
+\medskip
+\lstinputlisting[firstnumber=155,basicstyle=\ttfamily\footnotesize]{wycinki/update.py}
+\src{NNS: \texttt{core/models/sequential.py}. Generator zwraca kolejne składowe gradientu.}
+\end{frame}
+
+\begin{frame}{Sprawdzanie pochodnych bez drugiego modelu}
+Porównujemy gradient analityczny $g_a$ z liczbowym $g_n$, zmieniając jeden parametr $w$ przy pozostałych ustalonych.
+\[
+ g_n \approx \frac{C(w+h)-C(w-h)}{2h},\qquad h=10^{-5}.
+\]
+\lstinputlisting[firstline=36,lastline=38,firstnumber=36,gobble=4]{kod/core/gradient_check.py}
+\smallskip
+\begin{block}{Co daje taka kontrola?}
+Pozwala wykryć np. zły znak pochodnej. To test punktowy. W okolicy załamania ReLU wynik różnicowy nie musi odpowiadać konwencji zapisanej w kodzie.
+\end{block}
+\src{NNS: \texttt{core/gradient\_check.py}; osobna stała $10^{-8}$ chroni mianownik błędu względnego.}
+\end{frame}
+
+\begin{frame}{MNIST: od pliku binarnego do wejścia sieci}
+\begin{columns}[onlytextwidth,c]
+\column{.40\textwidth}
+\tagline{10 KLAS / 28 × 28 PIKSELI}
+60\,000 obrazów treningowych i 10\,000 testowych. Parser IDX odczytuje nagłówek i sprawdza identyfikator formatu. Jasność pikseli skaluje do $[0,1]$.
+\column{.57\textwidth}
+\includegraphics[width=\linewidth]{figury/mnist_dataset_samples.png}
+\end{columns}
+\smallskip
+\lstinputlisting[firstnumber=24,basicstyle=\ttfamily\footnotesize]{wycinki/idx.py}
+\src{Grafika z \texttt{article/figures/}; kod z \texttt{core/datasets/mnist\_dataset.py}.}
+\end{frame}
+
+\begin{frame}{Jedna architektura CNN, dwie skale danych}
+\lstinputlisting[firstnumber=133,basicstyle=\ttfamily\footnotesize]{wycinki/cnn.py}
+\medskip
+Dwa bloki konwolucji z ReLU \(\to\) max pooling \(\to\) 576 cech \(\to\) 10 prawdopodobieństw. Pełny przebieg używa tego samego modelu.
+\src{NNS: \texttt{nns/mnist\_conv2d.py}, wiersze 133--150.}
+\end{frame}
+
+\begin{frame}{Protokół eksperymentu}
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & \textbf{Mała próba} & \textbf{Pełny MNIST} \\
+\midrule
+Obrazy treningowe & 200 & 60\,000 \\
+Obrazy testowe & 80 & 10\,000 \\
+Rozmiar partii & 20 & 100 \\
+Epoki & 8 & 8 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\medskip
+Mała próba jest zbalansowana: 20 obrazów treningowych i 8 testowych na cyfrę. Obie konfiguracje oceniają klasyfikację na danych testowych, których nie używa się do aktualizacji wag.
+\src{NNS: \texttt{nns/mnist\_conv2d.py} i metryki JSON.}
+\end{frame}
+
+\begin{frame}{Pełny MNIST: 94,38\% po 8 epokach}
+\begin{columns}[onlytextwidth,c]
+\column{.59\textwidth}
+\centering
+\input{figury/krzywe.tex}
+\column{.38\textwidth}
+\tagline{TRAFNOŚĆ TESTOWA}
+\textbf{Pełny MNIST:} 94,38\% (9\,438/10\,000). Maksimum 96,14\% w epoce 4.
+\medskip
+
+\textbf{Mała próba:} 66,25\% (53/80). Maksimum 72,50\% w epoce 7.
+\medskip
+
+To zapis istniejących przebiegów, bez ponownego treningu.
+\end{columns}
+\src{Wartości z \texttt{article/figures/mnist\_conv2d\_metrics.json}; przebiegi oceniono na różnych zbiorach testowych.}
+\end{frame}
+
+\begin{frame}{Wynik artykułu i wynik w repo to dwa przebiegi}
+\begin{columns}[onlytextwidth,T]
+\column{.47\textwidth}
+\tagline{ARTYKUŁ / OPIS EKSPERYMENTU}
+Pełny MNIST: klasyfikator liniowy z softmaxem, 2 epoki, \textbf{90,55\%} po ostatniej epoce.
+\column{.47\textwidth}
+\tagline{KOD I JSON / BIEŻĄCA WERSJA}
+Pełny MNIST: CNN, 8 epok, \textbf{94,38\%} po ostatniej epoce. Klucz \texttt{full\_softmax} pozostał w JSON, ale lista warstw zawiera konwolucje.
+\end{columns}
+\medskip
+\begin{block}{Czego nie można z tego wywnioskować?}
+Różnicy nie można przypisać samej architekturze. Zmieniły się też warunki treningu. Brak powtórzeń z różnymi ziarnami nie pozwala ocenić zmienności wyniku.
+\end{block}
+\end{frame}
+
+\begin{frame}{Wniosek: implementację da się prześledzić}
+\begin{itemize}
+\item NNS łączy odczyt IDX, przejście w przód, jawne pochodne i ocenę klasyfikacji w jednym projekcie.
+\item W zapisanym przebiegu CNN poprawnie rozpoznaje ponad 9 na 10 cyfr z pełnego zbioru testowego. To wynik jednego przebiegu, nie benchmark wydajności.
+\item Kolejny eksperyment: oba modele na tym samym podziale danych, z tym samym budżetem uczenia i kilkoma ziarnami losowymi. Numer epoki warto przekazywać jawnie: skrypt wywołuje trening po jednej epoce, więc wewnętrzny licznik startuje od zera.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Źródła}
+\begin{itemize}
+\item M. Mocek, \emph{A Pure Python Neural Network Library for Educational and Research Purposes: Architecture, Implementation, and MNIST Case Study}, rękopis \texttt{article/main.tex} w repozytorium NNS.
+\item \href{https://github.com/Mondonno/nns}{Mondonno/nns}, rewizja \texttt{accd2c3}. Kod: \texttt{core/}, \texttt{nns/mnist\_conv2d.py}. Dane pomiarowe i próbki obrazów: \texttt{article/figures/}.
+\item Y. LeCun i in., \emph{Gradient-Based Learning Applied to Document Recognition}, Proc. IEEE 86(11), 1998. DOI: \href{https://doi.org/10.1109/5.726791}{10.1109/5.726791}.
+\item D. E. Rumelhart i in., \emph{Learning representations by back-propagating errors}, Nature 323, 1986. DOI: \href{https://doi.org/10.1038/323533a0}{10.1038/323533a0}.
+\end{itemize}
+\end{frame}
+\end{document}
