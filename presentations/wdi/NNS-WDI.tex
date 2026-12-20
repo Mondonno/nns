@@ -1,0 +1,181 @@
+\documentclass[10pt,aspectratio=169,professionalfonts]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usepackage{listings}
+\usefonttheme{serif}
+\definecolor{ink}{HTML}{222222}
+\definecolor{muted}{HTML}{555555}
+\definecolor{papergray}{HTML}{F1F1F0}
+\setbeamercolor{normal text}{fg=ink,bg=white}
+\setbeamercolor{frametitle}{fg=ink,bg=white}
+\setbeamercolor{structure}{fg=ink}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamersize{text margin left=0.82cm,text margin right=0.82cm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{\leavevmode\hbox{\begin{beamercolorbox}[wd=\paperwidth,ht=3.0ex,dp=1.2ex,leftskip=.82cm,rightskip=.82cm]{normal text}\color{muted}\scriptsize M. Mocek \quad / \quad NNS \hfill \insertframenumber{} / \inserttotalframenumber\end{beamercolorbox}}}
+\setbeamercolor{block title}{fg=ink,bg=papergray}
+\setbeamercolor{block body}{fg=ink,bg=papergray}
+\lstset{language=Python,basicstyle=\ttfamily\scriptsize,backgroundcolor=\color{papergray},xleftmargin=.8em,xrightmargin=.8em,frame=single,rulecolor=\color{papergray},showstringspaces=false,columns=fullflexible}
+\newcommand{\source}[1]{\par\vfill{\scriptsize\color{muted}#1\par}}
+\newcommand{\gap}{\par\medskip}
+\newcommand{\method}[1]{\texttt{#1}}
+\hypersetup{pdftitle={Biblioteka sieci neuronowych w Pythonie: architektura, implementacja i studium przypadku MNIST},pdfauthor={Mikołaj Mocek},pdflang={pl-PL}}
+
+\begin{document}
+\begin{frame}[plain]
+\vspace*{.6cm}
+{\small Wprowadzenie do informatyki\par}
+\vspace{.45cm}
+{\LARGE\bfseries Biblioteka sieci neuronowych w Pythonie:\par}
+\vspace{.12cm}
+{\LARGE\bfseries architektura, implementacja\par i studium przypadku MNIST\par}
+\vspace{.45cm}
+{\normalsize Mikołaj Mocek\par}
+{\small\itshape Politechnika Śląska, Gliwice\par}
+\vspace{.43cm}
+{\small\textbf{Słowa kluczowe:} sieci neuronowe, Python, MNIST, propagacja wsteczna\par}
+\end{frame}
+
+\begin{frame}{1. Wprowadzenie}
+Gotowe biblioteki uczenia maszynowego ukrywają znaczną część obliczeń w zoptymalizowanych procedurach. Ułatwia to budowę modeli, ale utrudnia analizę błędów implementacji na poziomie warstw, pochodnych i aktualizacji wag.
+\gap
+NNS jest biblioteką dydaktyczną napisaną w Pythonie bez NumPy w rdzeniu obliczeniowym. Reprezentację danych, propagację i aktualizację parametrów zapisano jawnie. Program weryfikowano na zadaniu klasyfikacji cyfr MNIST.
+\gap
+\textbf{Zakres oceny.} Przedmiotem analizy jest działanie implementacji na danych IDX, nie porównanie szybkości z bibliotekami przemysłowymi.
+\source{Punkt wyjścia: M. Mocek, \textit{A Pure Python Neural Network Library for Educational and Research Purposes}, rękopis w repozytorium NNS.}
+\end{frame}
+
+\begin{frame}[fragile]{2. Dane i odczyt formatu IDX}
+MNIST zawiera 60\,000 próbek uczących i 10\,000 testowych. Każda próbka składa się z obrazu $28\times28$ w skali szarości oraz etykiety ze zbioru $\{0,\ldots,9\}$.
+\gap
+Nagłówek IDX obrazu zawiera identyfikator formatu, liczbę obrazów oraz ich wymiary. Piksele są normalizowane do $[0,1]$, a etykiety reprezentowane wektorami jednostkowymi.
+\smallskip
+\begin{lstlisting}
+with open(filePath, "rb") as file:
+    magic, imagesCount, rowsCount, columnsCount = struct.unpack(
+        ">IIII", file.read(16)
+    )
+\end{lstlisting}
+W trybie odroczonym kod odczytuje pojedynczy obraz po przesunięciu do odpowiedniej pozycji w pliku.
+\source{Źródło: \method{core/datasets/mnist\_dataset.py}; zbiór i protokół: LeCun i in. [2].}
+\end{frame}
+
+\begin{frame}{3. Architektura biblioteki}
+\small
+\centering
+\begin{tabular}{@{}p{3.25cm}p{10.55cm}@{}}
+\toprule
+\textbf{Moduł} & \textbf{Odpowiedzialność}\\
+\midrule
+\method{core/datasets} & Odczyt danych i etykiet, losowanie kolejności, podział na partie.\\[.35em]
+\method{core/layers} & Operacje warstw: konwolucja 2D, aktywacja, grupowanie przez maksimum, spłaszczenie i warstwa gęsta.\\[.35em]
+\method{core/functions} & Funkcje aktywacji i straty oraz ich pochodne.\\[.35em]
+\method{core/models} & Kolejność propagacji oraz aktualizacja parametrów modelu sekwencyjnego.\\
+\bottomrule
+\end{tabular}
+\par\bigskip\raggedright
+Podział na moduły pozwala kontrolować kształty danych i testować operacje niezależnie od pełnego eksperymentu.
+\end{frame}
+
+\begin{frame}{4. Model i funkcja celu}
+W konfiguracji konwolucyjnej dwie warstwy z filtrami $3\times3$ i aktywacją ReLU są zakończone warstwą MaxPool $2\times2$, spłaszczeniem oraz klasyfikatorem gęstym. Model zwraca dziesięć wartości softmax.
+\[
+  z_k=\sum_j w_{kj}x_j+b_k, \qquad
+  p_k=\frac{e^{z_k}}{\sum_{j=0}^{9}e^{z_j}}, \qquad
+  \mathcal{L}=-\sum_{k=0}^{9} y_k\log p_k .
+\]
+W predykcji wybierana jest klasa o największej wartości $p_k$. W wariancie liniowym klasyfikator dostaje bezpośrednio spłaszczony obraz, bez ekstrakcji cech w warstwach konwolucyjnych.
+\source{Źródło: \method{nns/mnist\_conv2d.py}, \method{core/functions/softmax.py}, \method{core/functions/crossentropy.py}.}
+\end{frame}
+
+\begin{frame}[fragile]{5. Propagacja i aktualizacja parametrów}
+Model zapisuje wyniki przejścia w przód. Podczas przejścia wstecz kolejne warstwy propagują pochodną straty, stosując regułę łańcuchową. Wagi są aktualizowane dla poszczególnych przykładów.
+\[
+        w\gets w-\eta\,\frac{\partial\mathcal{L}}{\partial w},
+\]
+gdzie $\eta$ jest krokiem uczenia.
+\smallskip
+\begin{lstlisting}
+learningRateValue = self.learningRate.call(epochIndex)
+self.layers[i].weights[k][l] -= singleGradientValue * learningRateValue
+\end{lstlisting}
+\source{Źródło: \method{core/models/sequential.py}, metoda \method{fitWithGradientTape}; Rumelhart, Hinton i Williams [3].}
+\end{frame}
+
+\begin{frame}{6. Weryfikacja implementacji}
+Testy obejmują operacje na danych IDX, wyniki warstw gęstych i konwolucyjnych oraz kontrolę wybranych gradientów metodą różnic skończonych.
+\[
+        \frac{\partial f}{\partial w}\approx
+        \frac{f(w+h)-f(w-h)}{2h} .
+\]
+Przybliżenie numeryczne służy do porównania z pochodną z kodu, a nie do aktualizacji wag. W lokalnym uruchomieniu zestawu testów dla wersji \method{accd2c3} przeszły 44 testy. Wyniku testów kodu nie należy utożsamiać z trafnością modelu.
+\source{Źródło: \method{core/gradient\_check.py} oraz testy w repozytorium NNS.}
+\end{frame}
+
+\begin{frame}{7. Protokół eksperymentalny}
+Trafność jest udziałem poprawnych predykcji na wydzielonym zbiorze testowym. Poniżej zestawiono liczbę próbek, liczbę epok i trafność po ostatniej epoce. Są to zapisane wyniki, nie wyniki nowego treningu.
+\gap
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{Próbki uczące} & \textbf{Próbki testowe} & \textbf{Epoki} & \textbf{Trafność}\\
+\midrule
+CNN, podzbiór & 200 & 80 & 8 & 66,25\%\\
+Liniowy softmax, rękopis & 60\,000 & 10\,000 & 2 & 90,55\%\\
+CNN, repozytorium & 60\,000 & 10\,000 & 8 & 94,38\%\\
+\bottomrule
+\end{tabular}
+\gap
+\raggedright
+Podzbiór służył do sprawdzenia pełnej ścieżki konwolucyjnej. Dwa przebiegi na pełnym MNIST różnią się architekturą i liczbą epok.
+\source{Źródła: \method{article/main.tex}; \method{article/figures/mnist\_conv2d\_metrics.json}.}
+\end{frame}
+
+\begin{frame}{8. Wynik CNN na pełnym MNIST}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.62\textwidth}
+\centering
+\begin{tikzpicture}[x=.81cm,y=.78cm,font=\scriptsize]
+\foreach \y/\lab in {0/93,1/94,2/95,3/96,4/97}{
+  \draw[black!16] (0,\y)--(8,\y);
+  \node[anchor=east] at (-.12,\y) {\lab};
+}
+\draw[thin] (0,4)--(0,0)--(8,0);
+\foreach \i in {1,...,8}{\node[below] at (\i-.5,0) {\i};}
+\draw[very thick] plot coordinates {(0.5,1.93) (1.5,2.37) (2.5,1.62) (3.5,3.14) (4.5,2.94) (5.5,1.93) (6.5,1.07) (7.5,1.38)};
+\foreach \x/\y in {.5/1.93,1.5/2.37,2.5/1.62,3.5/3.14,4.5/2.94,5.5/1.93,6.5/1.07,7.5/1.38}{\fill (\x,\y) circle[radius=1.45pt];}
+\node[anchor=south west] at (0,4.15) {Trafność testowa (\%)};
+\node[below] at (4,-.45) {Epoka};
+\end{tikzpicture}
+\end{column}
+\begin{column}{.34\textwidth}
+\textbf{94,38\% po 8 epokach}\\
+9\,438 poprawnych odpowiedzi spośród 10\,000 obrazów.
+\gap
+\textbf{96,14\% w 4. epoce}\\
+Najwyższa trafność w tym przebiegu, nie wynik końcowy.
+\end{column}
+\end{columns}
+\source{Źródło: \method{mnist\_conv2d\_metrics.json}. Nazwa rekordu \method{full\_softmax} jest historyczna: pole architektury zawiera dwie warstwy Conv2D.}
+\end{frame}
+
+\begin{frame}{9. Dyskusja i wnioski}
+Zaimplementowano pełną ścieżkę od odczytu formatu IDX do pomiaru trafności. Modułowa struktura pozwala powiązać zapis matematyczny z działaniem poszczególnych operacji oraz kontrolować je na małych przykładach.
+\gap
+Różnicy między 90,55\% a 94,38\% nie można przypisać wyłącznie architekturze: przebiegi miały różną liczbę epok. Wyniki z podzbioru służą głównie do kontroli implementacji, a nie do oceny jakości na pełnym MNIST.
+\gap
+Dalsza ocena powinna porównywać modele przy ustalonym protokole, z pomiarem czasu obliczeń i analizą błędów klasyfikacji. Implementacja na listach Pythona pozostaje narzędziem dydaktycznym, a nie zamiennikiem zoptymalizowanych bibliotek.
+\end{frame}
+
+\begin{frame}{Bibliografia}
+\small
+[1] M. Mocek. \textit{A Pure Python Neural Network Library for Educational and Research Purposes: Architecture, Implementation, and MNIST Case Study}. Rękopis i kod źródłowy: \href{https://github.com/Mondonno/nns}{\texttt{github.com/Mondonno/nns}} (wersja \method{accd2c3}).
+\gap
+[2] Y. LeCun, L. Bottou, Y. Bengio, P. Haffner. Gradient-Based Learning Applied to Document Recognition. \textit{Proceedings of the IEEE}, 86(11):2278--2324, 1998. \href{https://doi.org/10.1109/5.726791}{doi:10.1109/5.726791}.
+\gap
+[3] D. E. Rumelhart, G. E. Hinton, R. J. Williams. Learning Representations by Back-Propagating Errors. \textit{Nature}, 323:533--536, 1986. \href{https://doi.org/10.1038/323533a0}{doi:10.1038/323533a0}.
+\end{frame}
+\end{document}
