@@ -654,6 +654,12 @@
 
 \newcommand\theead { \int_use:N \g_ead_int }
 
+% Contact entries may omit the author label in a single-author manuscript.
+\NewDocumentCommand \ceurcontactauthor { m } {
+  \parsename { #1 }
+  \space(\eadauthor)
+}
+
 \NewDocumentCommand \@uad { O{} m }
    {
      \group_begin:
@@ -668,8 +674,7 @@
   {
     { %\ttfamily \tl_to_str:n
       \url{ #1 } }
-    \parsename { #2 }
-    \space(\eadauthor)
+    \ceurcontactauthor { #2 }
   }
 }
 \NewDocumentCommand \@stmuads { }
@@ -693,8 +698,7 @@
   {
     % { \ttfamily \tl_to_str:n { #1 } }
     { \href {mailto: #1 } { \protect\nolinkurl{#1} } }
-    \parsename { #2 }
-    \space(\eadauthor)%
+    \ceurcontactauthor { #2 }%
   }
 }
 
@@ -749,8 +753,7 @@
   \seq_gput_right:Nn \g_ceur_orcid_seq {
     % { \ttfamily \tl_to_str:n { #1 } }
     { \hrefurl { https://orcid.org/ #1 } { #1 } }
-    \parsename{#2}
-    \space(\eadauthor)
+    \ceurcontactauthor { #2 }
   }
 }
 
